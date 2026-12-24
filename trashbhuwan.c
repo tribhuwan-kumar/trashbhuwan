@@ -10,16 +10,20 @@
     #include <libgen.h>
     #include <dirent.h>
     #include <unistd.h>
-    #include "src/common/ascii.h"
     #include "src/linux/headers.h"
 #endif
 
 #ifdef _WIN32
-    #include <sys/stat.h>
     #include <io.h>
+    #include <windows.h>
+    #include <sys/stat.h>
     #include "src/windows/headers.h"
-    #include "src/common/ascii.h"
 #endif
+
+const char ascii[] = {
+#embed "./tests/ascii"
+    , 0
+};
 
 int main(int argc, char *argv[]) {
     #if __linux__
@@ -34,7 +38,14 @@ int main(int argc, char *argv[]) {
 
     // No arguementS
     if (argc == 1) {
-        fwrite(ascii, 1, ascii_len, stdout);
+        #if __linux__
+            printf("%s\n", ascii);
+        #endif
+        
+        #ifdef _WIN32
+            SetConsoleOutputCP(CP_UTF8);
+            printf("%s\n", ascii);
+        #endif
     }
 
     // List
