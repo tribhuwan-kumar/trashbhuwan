@@ -11,6 +11,7 @@
     #include <dirent.h>
     #include <unistd.h>
     #include "src/linux/headers.h"
+    #include "src/linux/ascii.h"
 #endif
 
 #ifdef _WIN32
@@ -19,11 +20,6 @@
     #include <sys/stat.h>
     #include "src/windows/headers.h"
 #endif
-
-const char ascii[] = {
-#embed "./tests/ascii"
-    , 0
-};
 
 int main(int argc, char *argv[]) {
     #if __linux__
@@ -39,12 +35,17 @@ int main(int argc, char *argv[]) {
     // No arguementS
     if (argc == 1) {
         #if __linux__
-            printf("%s\n", ascii);
+            fwrite(ascii_linux, 1, ascii_linux_len, stdout);
         #endif
         
         #ifdef _WIN32
+            const char ascii_win[] = {
+                #embed "./tests/ascii"
+                , 0
+            };
+
             SetConsoleOutputCP(CP_UTF8);
-            printf("%s\n", ascii);
+            printf("%s\n", ascii_win);
         #endif
     }
 
