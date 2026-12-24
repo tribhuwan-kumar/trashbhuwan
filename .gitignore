@@ -3,6 +3,5 @@
 *.cache
 /trash
 /imp
-/tests/*.mp4
-/tests/check
-
+/tests/
+trashbhuwan

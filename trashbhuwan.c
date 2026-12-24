@@ -10,8 +10,8 @@
     #include <libgen.h>
     #include <dirent.h>
     #include <unistd.h>
+    #include "src/common/ascii.h"
     #include "src/linux/headers.h"
-    #include "src/common/utils.h"
 #endif
 
 #ifdef _WIN32
@@ -33,17 +33,8 @@ int main(int argc, char *argv[]) {
 
     // No arguementS
     if (argc == 1) {
-        char* printAsciiCommand = "curl -s https://raw.githubusercontent.com/tribhuwan-kumar/trashbhuwan/main/tests/ascii";
-        size_t printAsciiCommandSize = strlen(printAsciiCommand) + 1;
-        char* printAscii = (char*)malloc(printAsciiCommandSize);
-        snprintf(printAscii, printAsciiCommandSize, "%s", printAsciiCommand);
-        if (system(printAsciiCommand) != 0) {
-            free(printAscii);
-        }
-        else {
-            free(printAscii);
-        }
-    } 
+        fwrite(ascii, 1, ascii_len, stdout);
+    }
 
     // List
     else if (argc == 2 && (strcmp(argv[1], "--list") == 0 || strcmp(argv[1], "-ls") == 0 )) {
