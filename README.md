@@ -5,7 +5,9 @@ CLI application for managing recycle bin. its cross-platform, supports Windows &
 
 ## Demo
 
-https://github.com/user-attachments/assets/a1add3cf-85d8-4dce-896a-6d4baf427880
+<div align="center">
+    <video src="./tests/demo.mp4" controls width="600"></video>
+</div>
 
 ## Why?
 I'm a termit (terminal+hermit), i mostly time spend in terminal and leaving terminal is too painful for me, mostly when i just need to put some files in recycle bin.
