@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 set -e
-echo "installing trashbhuwan..."
+echo "Installing trashbhuwan..."
 RELEASES=$(curl -s https://api.github.com/repos/tribhuwan-kumar/trashbhuwan/releases)
 LATEST_RELEASE=$(echo "$RELEASES" | grep -oP '"tag_name":\s*"\K[^"]+' | head -n 1)
 
@@ -18,10 +18,10 @@ if [ -z "$ASSET_URL" ]; then
     exit 1
 fi
 
-echo "downloading asset from: $ASSET_URL"
+echo "Downloading asset from: $ASSET_URL"
 
 # set up directories
-BIN_DIR="$HOME/.local/bin"
+BIN_DIR="/usr/local/bin"
 TMP_DIR=$(mktemp -d)
 TAR_FILE="$TMP_DIR/trashbhuwan-linux.tar.gz"
 
@@ -31,6 +31,7 @@ mkdir -p "$BIN_DIR"
 curl -sL "$ASSET_URL" -o "$TAR_FILE"
 tar -xzf "$TAR_FILE" -C "$BIN_DIR"
 
+chmod +x $BIN_DIR
 # verify installation
 if [ ! -x "$BIN_DIR/trashbhuwan" ]; then
     echo "Error: trashbhuwan binary is not executable."
@@ -40,7 +41,7 @@ fi
 # clean up
 rm -rf "$TMP_DIR"
 
-# add ~/.local/bin to PATH if not already present
+# Add `/usr/local/bin` to PATH if not already present
 if ! echo "$PATH" | grep -q "$BIN_DIR"; then
     SHELL_CONFIG=""
     case "$SHELL" in
@@ -53,12 +54,16 @@ if ! echo "$PATH" | grep -q "$BIN_DIR"; then
     esac
 
     if [ -n "$SHELL_CONFIG" ]; then
-        echo 'export PATH="$HOME/.local/bin:$PATH"' >>"$SHELL_CONFIG"
-        echo "Added ~/.local/bin to PATH in $SHELL_CONFIG. Please restart your terminal or run: source $SHELL_CONFIG"
+        echo 'export PATH="/usr/local/bin:$PATH"' >> "$SHELL_CONFIG"
+        echo "Added '/usr/local/bin' to PATH in $SHELL_CONFIG. Please restart your terminal or run: source $SHELL_CONFIG"
     else
-        echo "Please add ~/.local/bin to your PATH manually."
+        echo "Please add '/usr/local/bin' to your PATH manually."
     fi
 fi
 
-echo "trashbhuwan installed successfully!!"
-echo "to get started, run: trashbhuwan"
+# Update current shell
+CURRENT_SHELL=$(echo "$SHELL" | xargs basename)
+$CURRENT_SHELL
+
+echo "Trashbhuwan installed successfully!!"
+echo "To get started, run: trashbhuwan"

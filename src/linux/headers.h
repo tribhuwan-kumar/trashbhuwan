@@ -2,17 +2,32 @@
 #ifndef HEADERS_H
 #define HEADERS_H
 
-const char* get_user_name();
-char* get_absolute_path(const char* relPath);
-char* get_path(const char* base, const char* suffix);
+#include <stddef.h>
+
+typedef struct {
+    char *mountpoint;   /* NULL for home trash */
+    char *files_dir;
+    char *info_dir;
+    int is_home;
+} TrashLocation;
+
+const char *get_user_name(void);
+char *get_home_trash_files_dir(void);
+char *get_home_trash_info_dir(void);
+char *get_absolute_path(const char *relPath);
 int is_directory_empty(const char *path);
-int get_max_dir_width(const char *trashFilesDir, const char *trashInfoDir);
+
+int get_trash_dirs_for_path(const char *source_path, char **files_dir,
+                            char **info_dir, char **mount_root);
+int collect_trash_locations(TrashLocation **out, size_t *count);
+void free_trash_locations(TrashLocation *locs, size_t count);
+
+int put_file_to_trash(const char *inputPath);
+void list_all_trashed_files(void);
 void restore_trashed_file(const char *fileName);
-void delete_trashed_file(const char *fileName);
 void restore_trashed_file_on_dest(const char *fileName, const char *destPath);
-void create_trash_info(const char *filePath, const char *trashInfoDir);
-void list_trashed_files(const char *trashFilesDir, const char *trashInfoDir);
-void empty_trash(const char *trash_files_dir, const char *trash_info_dir);
+void delete_trashed_file(const char *fileName);
+void empty_all_trash(void);
 
 #endif
 #endif

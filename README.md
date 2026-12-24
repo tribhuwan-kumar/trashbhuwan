@@ -1,9 +1,9 @@
 # trashbhuwan
 
-## introduction:
+## Introduction:
 CLI application for managing recycle bin. its cross-platform, supports Windows & Linux
 
-## demo
+## Demo
 
 https://github.com/user-attachments/assets/a1add3cf-85d8-4dce-896a-6d4baf427880
 
@@ -12,7 +12,7 @@ I'm a termit (terminal+hermit), i mostly time spend in terminal and leaving term
 and the verity is i usually don't delete files bcz there is always a certainty of "what if the file i just deleted is might be needed after sometimes!" that's
 why i created this cli application, which solves the problem of putting and restoring file from recycle bin.
 
-I know there are multiple tools already created for this purpose, but they are written in python/javaScript & they aren't cross platform, which doesn't seem okay to me!
+I know there are multiple tools already created for this purpose, but they are written in python/javaScript & they aren't cross platform, which doesn't seem okay to me!!
 
 ## Installation 
 
@@ -28,13 +28,13 @@ Invoke-Expression (New-Object Net.WebClient).DownloadString('https://raw.githubu
 
 Options:
 
-    trashbhuwan --help                              : Show help
-    trashbhuwan --empty                             : Empty the recycle bin
-    trashbhuwan --list                              : List all files of recycle bin with disk usage
-    trashbhuwan --put [file/directory]              : Put files in recycle bin
-    trashbhuwan --restore [file/directory]          : Restore a file from recycle bin
-    trashbhuwan --restore-dest [file/directory]     : Restore a file or directory to specified destination
-    trashbhuwan --delete [file/directory]           : Delete files from recycle bin, permanently!
+    trashbhuwan --help                                      : Show help
+    trashbhuwan --empty                                     : Empty the recycle bin
+    trashbhuwan --list                                      : List all files of recycle bin with disk usage
+    trashbhuwan --put [file/directory]                      : Put files in recycle bin
+    trashbhuwan --restore [file/directory]                  : Restore a file from recycle bin
+    trashbhuwan --restore-destination [file/directory]      : Restore a file or directory to specified destination
+    trashbhuwan --delete [file/directory]                   : Delete files from recycle bin, permanently!
 
 Pass multiple files separating by double quotes or single quotes.
 
@@ -97,11 +97,21 @@ Use my fork of [`neo-tree.nvim`](https://github.com/tribhuwan-kumar/neo-tree.nvi
 </details>
 
 
-## architecture
-It uses the native api of windows so it'll work same as the file explorer of windows<br>
-on linux, it manages trashcan same as the dolphin file manager!
+## Architecture
+
+##### Windows
+It uses the native api of windows so it'll work same as the windows file explorer of windows<br>
+
+---
+
+##### Linux
+On linux, it manages trashcan same as the dolphin file manager. 
+It Stores trashed files at `~/.local/share/Trash` for "$HOME" and for moutned drives it creates `.Trash-<uid>` at the root of mounted location and stores
+trashed file and their informations. 
+
 
 For more information see:
 ```bash
 trashbhuwan --help
 ```
+
