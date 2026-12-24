@@ -49,6 +49,8 @@ if [ ! -w "$BIN_DIR" ] && [ "$(id -u)" -ne 0 ]; then
 fi
 
 $SUDO mkdir -p "$BIN_DIR"
+# delete already existing
+$SUDO rm "/usr/local/bin/trashbhuwan" > /dev/null 2>&1
 
 # Download and extract the asset
 curl -sL "$ASSET_URL" -o "$TAR_FILE"
