@@ -1,52 +1,64 @@
-Write-Host "installing trasbhuwan..."
+Write-Host "Installing trashbhuwan..."
 
 try {
-    # get latest version
-    $releases = Invoke-RestMethod "https://api.github.com/repos/tribhuwan-kumar/trashbhuwan/releases"
-    $latestRelease = $releases | Where-Object { -not $_.prerelease } | Select-Object -First 1
-    if (-not $latestRelease) {
-        throw "no releases found"
+    # Detect CPU architecture
+    $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+    if (-not $arch) {
+        $arch = $env:PROCESSOR_ARCHITECTURE
     }
 
-    # find the Windows asset
-    $asset = $latestRelease.assets | Where-Object { $_.name -like "trashbhuwan-windows.zip" } | Select-Object -First 1
-    if (-not $asset) {
-        throw "no Windows release found in version $($latestRelease.tag_name)"
+    switch -Regex ($arch.ToString()) {
+        "^(X64|AMD64)$" {
+            $assetName = "trashbhuwan-windows-x86_64.zip"
+        }
+        "ARM" {
+            Write-Host "Windows ARM ($arch) is not supported yet. Skipping installation." -ForegroundColor Yellow
+            exit 0
+        }
+        default {
+            throw "Unsupported architecture: $arch"
+        }
     }
 
-    $url = $asset.browser_download_url
+    # Direct download URL for the latest release asset (avoids GitHub API rate limits)
+    $repo = "tribhuwan-kumar/trashbhuwan"
+    $url = "https://github.com"
+    $url = (@("https:/", "github.com", $repo, "releases", "latest", "download", $asset) -join "/")
 
-    $installDir = "$env:USERPROFILE\.trasbhuwan"
-    $tempZip = "$env:TEMP\trashbhuwan-windows.zip"
+    $installDir = "$env:USERPROFILE\.trashbhuwan"
+    $tempZip = "$env:TEMP\$assetName"
 
-    # download and extract
-    Write-Host "downloading latest version ($($latestRelease.tag_name)) from $url..."
-    Invoke-WebRequest -Uri $url -OutFile $tempZip
+    # Download and extract
+    Write-Host "Downloading latest version from $url..."
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -Uri $url -OutFile $tempZip -UseBasicParsing
 
-    # create install directory if it doesn't exist
+    # Create install directory if it doesn't exist
     if (!(Test-Path $installDir)) {
         New-Item -ItemType Directory -Path $installDir | Out-Null
     }
 
     Expand-Archive -Path $tempZip -DestinationPath $installDir -Force
 
-    # add to PATH if not already there
+    # Add to PATH if not already there
     $currentPath = [Environment]::GetEnvironmentVariable("Path", "User")
-    if ($currentPath -notlike "*$installDir\*") {
-        [Environment]::SetEnvironmentVariable("Path", "$currentPath;$installDir\", "User")
+    if ($currentPath -notlike "*$installDir*") {
+        $newPath = if ($currentPath) { "$currentPath;$installDir" } else { $installDir }
+        [Environment]::SetEnvironmentVariable("Path", $newPath, "User")
         $env:Path = [Environment]::GetEnvironmentVariable("Path", "User")
     }
 
-    # verify installation
+    # Verify installation
     $binPath = Join-Path $installDir "trashbhuwan.exe"
     if (!(Test-Path $binPath)) {
-        throw "trasbhuwan.exe not found in $binPath after installation"
+        throw "trashbhuwan.exe not found in $binPath after installation"
     }
 
-    # cleanup
+    # Cleanup
     Remove-Item $tempZip -Force
-    Write-Host "trasbhuwan installed successfully, restart the terminal and run command 'trashbhuwan'"
+    Write-Host "trashbhuwan installed successfully, restart the terminal and run command 'trashbhuwan'" -ForegroundColor Green
 } catch {
-    Write-Host "installation failed: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Installation failed: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
 }
+
