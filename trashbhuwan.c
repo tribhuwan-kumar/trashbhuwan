@@ -18,6 +18,7 @@
     #include <sys/stat.h>
     #include <io.h>
     #include "src/windows/headers.h"
+    #include "src/common/ascii.h"
 #endif
 
 int main(int argc, char *argv[]) {
