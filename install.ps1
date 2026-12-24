@@ -23,7 +23,7 @@ try {
     # Direct download URL for the latest release asset (avoids GitHub API rate limits)
     $repo = "tribhuwan-kumar/trashbhuwan"
     $url = "https://github.com"
-    $url = (@("https:/", "github.com", $repo, "releases", "latest", "download", $asset) -join "/")
+    $url = (@("https:/", "github.com", $repo, "releases", "latest", "download", $assetName) -join "/")
 
     $installDir = "$env:USERPROFILE\.trashbhuwan"
     $tempZip = "$env:TEMP\$assetName"
