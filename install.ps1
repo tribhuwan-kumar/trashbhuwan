@@ -28,6 +28,10 @@ try {
     $installDir = "$env:USERPROFILE\.trashbhuwan"
     $tempZip = "$env:TEMP\$assetName"
 
+    # Remove already existed
+    Remove-Item $tempZip -Force -ErrorAction SilentlyContinue | Out-Null
+    Remove-Item "$installDir/trashbhuwan" -Recurse -Force -ErrorAction SilentlyContinue | Out-Null
+
     # Download and extract
     Write-Host "Downloading latest version from $url..."
     $ProgressPreference = 'SilentlyContinue'
