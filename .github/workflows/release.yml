@@ -35,7 +35,11 @@ jobs:
       - name: Set up environment
         shell: bash
         run: |
-          echo "OS=${{ matrix.platform }}" >> $GITHUB_ENV
+          if [ "${{ matrix.platform }}" == "windows" ]; then
+            echo "TARGET_OS=windows" >> $GITHUB_ENV
+          else
+            echo "TARGET_OS=linux" >> $GITHUB_ENV
+          fi
           echo "ARCH=${{ matrix.arch }}" >> $GITHUB_ENV
 
       - name: Set up GCC (Linux x86_64)
@@ -63,8 +67,8 @@ jobs:
 
       - name: Build with Makefile
         run: |
-          make clean
-          make all
+          make clean PLATFORM=${{ matrix.platform }}
+          make all PLATFORM=${{ matrix.platform }}
 
       - name: Archive binary
         shell: bash
