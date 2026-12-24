@@ -17,27 +17,39 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest]
         include:
           - os: ubuntu-latest
             platform: linux
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
           - os: windows-latest
             platform: windows
+            arch: x86_64
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Set up environment
+        shell: bash
         run: |
           echo "OS=${{ matrix.platform }}" >> $GITHUB_ENV
+          echo "ARCH=${{ matrix.arch }}" >> $GITHUB_ENV
 
-      - name: Set up GCC (Linux)
-        if: matrix.platform == 'linux'
+      - name: Set up GCC (Linux x86_64)
+        if: matrix.platform == 'linux' && matrix.arch == 'x86_64'
         uses: egor-tensin/setup-gcc@v1
         with:
           version: latest
           platform: x64
+
+      - name: Set up GCC (Linux arm64)
+        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential
 
       - name: Set up MinGW (Windows)
         if: matrix.platform == 'windows'
@@ -59,20 +71,22 @@ jobs:
         run: |
           mkdir -p dist
           if [ "${{ matrix.platform }}" == "linux" ]; then
-            tar -czvf dist/trashbhuwan-linux.tar.gz trashbhuwan
+            tar -czvf "dist/trashbhuwan-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz" trashbhuwan
           else
-            zip -r dist/trashbhuwan-windows.zip trashbhuwan.exe
+            zip -r "dist/trashbhuwan-${{ matrix.platform }}-${{ matrix.arch }}.zip" trashbhuwan.exe
           fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.platform }}-binary
+          name: ${{ matrix.platform }}-${{ matrix.arch }}-binary
           path: dist/
 
   release:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -92,38 +106,18 @@ jobs:
           echo "tag_name=$TAG_NAME" >> $GITHUB_ENV
           echo "release_name=$RELEASE_NAME" >> $GITHUB_ENV
 
-      - name: Create GitHub Release
-        id: create_release
-        uses: actions/create-release@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ env.tag_name }}
-          release_name: ${{ env.release_name }}
-          draft: false
-          prerelease: false
-
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
-          path: .
+          path: artifacts
 
-      - name: Upload Linux binary
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create GitHub Release and Upload Assets
+        uses: softprops/action-gh-release@v2
         with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: linux-binary/trashbhuwan-linux.tar.gz
-          asset_name: trashbhuwan-linux.tar.gz
-          asset_content_type: application/gzip
+          tag_name: ${{ env.tag_name }}
+          name: ${{ env.release_name }}
+          files: |
+            artifacts/linux-x86_64-binary/trashbhuwan-linux-x86_64.tar.gz
+            artifacts/linux-arm64-binary/trashbhuwan-linux-arm64.tar.gz
+            artifacts/windows-x86_64-binary/trashbhuwan-windows-x86_64.zip
 
-      - name: Upload Windows binary
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: windows-binary/trashbhuwan-windows.zip
-          asset_name: trashbhuwan-windows.zip
-          asset_content_type: application/zip
