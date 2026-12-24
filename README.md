@@ -22,7 +22,7 @@ I know there are multiple tools already created for this purpose, but they are w
 
 For linux:
 ```bash
-curl -sSL https://raw.githubusercontent.com/tribhuwan-kumar/trashbhuwan/refs/heads/main/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/tribhuwan-kumar/trashbhuwan/refs/heads/main/install.sh | sh
 ```
 
 On windows:
