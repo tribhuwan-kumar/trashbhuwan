@@ -25,7 +25,7 @@ $(TARGET): $(OBJ)
 
 clean:
 	ifeq ($(OS),Windows_NT)
-		cmd /C "del /Q /F $(subst /,\,$(OBJ)) $(subst /,\,$(TARGET)) trashbhuwan.exe 2>nul || exit /B 0"
+		del /Q $(subst /,\,$(OBJ)) $(subst /,\,$(TARGET)) trashbhuwan.exe
 	else
 		rm -rf $(OBJ) $(TARGET)
 	endif

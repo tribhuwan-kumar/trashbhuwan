@@ -62,7 +62,6 @@ jobs:
           Import-Module $env:ChocolateyInstall\helpers\chocolateyProfile.psm1
 
       - name: Build with Makefile
-        shell: bash
         run: |
           make clean PLATFORM=${{ matrix.platform }}
           if [ "${{ matrix.platform }}" == "linux" ]; then
