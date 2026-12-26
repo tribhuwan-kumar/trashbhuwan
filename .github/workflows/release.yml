@@ -45,18 +45,11 @@ jobs:
           fi
           echo "ARCH=${{ matrix.arch }}" >> $GITHUB_ENV
 
-      - name: Set up GCC (Linux x86_64)
-        if: matrix.platform == 'linux' && matrix.arch == 'x86_64'
-        uses: egor-tensin/setup-gcc@v1
-        with:
-          version: latest
-          platform: x64
-
-      - name: Set up GCC (Linux arm64)
-        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+      - name: Set up musl toolchain (Linux)
+        if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential
+          sudo apt-get install -y build-essential musl-tools
 
       - name: Set up MinGW (Windows)
         if: matrix.platform == 'windows'
@@ -69,9 +62,16 @@ jobs:
           Import-Module $env:ChocolateyInstall\helpers\chocolateyProfile.psm1
 
       - name: Build with Makefile
+        shell: bash
         run: |
           make clean PLATFORM=${{ matrix.platform }}
-          make all PLATFORM=${{ matrix.platform }}
+          if [ "${{ matrix.platform }}" == "linux" ]; then
+            make all
+            strip trashbhuwan
+            file trashbhuwan
+          else
+            make all PLATFORM=windows
+          fi
 
       - name: Archive binary
         shell: bash
