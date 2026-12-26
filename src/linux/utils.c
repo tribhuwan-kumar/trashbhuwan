@@ -20,8 +20,69 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <stdint.h>
 
 #include "./headers.h"
+
+// Decode
+static int is_unreserved_path_char(unsigned char c) {
+    return (c >= 'A' && c <= 'Z') ||
+        (c >= 'a' && c <= 'z') ||
+        (c >= '0' && c <= '9') ||
+        c == '-' || c == '_' || c == '.' || c == '~' || c == '/';
+}
+
+static int hex_val(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+int percent_decode_path(const char *in, char *out, size_t out_sz) {
+    if (!in || !out || out_sz == 0) return -1;
+    size_t w = 0;
+    for (size_t i = 0; in[i] != '\0'; i++) {
+        if (w + 1 >= out_sz) return -1;
+        if (in[i] == '%' && in[i + 1] != '\0' && in[i + 2] != '\0') {
+            int hi = hex_val(in[i + 1]);
+            int lo = hex_val(in[i + 2]);
+            if (hi >= 0 && lo >= 0) {
+                out[w++] = (char)((hi << 4) | lo);
+                i += 2;
+                continue;
+            }
+        }
+        out[w++] = in[i];
+    }
+    out[w] = '\0';
+    return 0;
+}
+
+char *percent_encode_path(const char *path) {
+    if (!path) return NULL;
+    size_t len = strlen(path);
+    /* Worst case: every byte becomes %XX (3 bytes) + NUL */
+    if (len > (SIZE_MAX - 1) / 3) return NULL;
+
+    char *out = malloc(len * 3 + 1);
+    if (!out) return NULL;
+
+    static const char hex[] = "0123456789ABCDEF";
+    char *w = out;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)path[i];
+        if (is_unreserved_path_char(c)) {
+            *w++ = (char)c;
+        } else {
+            *w++ = '%';
+            *w++ = hex[(c >> 4) & 0x0F];
+            *w++ = hex[c & 0x0F];
+        }
+    }
+    *w = '\0';
+    return out;
+}
 
 static int mkdir_if_missing(const char *path) {
     if (mkdir(path, 0700) == 0) {
@@ -283,7 +344,7 @@ static int path_is_under_mount(const char *path, const char *mountpoint) {
            (path[length] == '\0' || path[length] == '/');
 }
 
-static int find_mountpoint(const char *path, char *result, size_t result_size) {
+int find_mountpoint(const char *path, char *result, size_t result_size) {
     FILE *mountinfo = fopen("/proc/self/mountinfo", "r");
     char *line = NULL;
     size_t line_size = 0;
@@ -381,7 +442,7 @@ static int is_valid_existing_dir(const char *path) {
     return lstat(path, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == getuid();
 }
 
-static char *resolve_parent_dir(const char *path) {
+char *resolve_parent_dir(const char *path) {
     char *copy = strdup(path);
     if (!copy) return NULL;
     char *parent = dirname(copy);
@@ -390,59 +451,10 @@ static char *resolve_parent_dir(const char *path) {
     return resolved;
 }
 
-int get_trash_dirs_for_path(const char *source_path, char **files_dir, char **info_dir, char **mount_root) {
-    char *home_files = NULL, *home_info = NULL;
-    char *parent_real = NULL;
-    char mountpoint[PATH_MAX];
-    struct stat src_parent_st, home_st;
-
-    if (!source_path || !files_dir || !info_dir) {
-        errno = EINVAL;
-        return -1;
-    }
-    *files_dir = NULL;
-    *info_dir = NULL;
-    if (mount_root) *mount_root = NULL;
-
-    home_files = get_home_trash_files_dir();
-    home_info = get_home_trash_info_dir();
-    if (!home_files || !home_info) {
-        free(home_files);
-        free(home_info);
-        return -1;
-    }
-
-    parent_real = resolve_parent_dir(source_path);
-    if (parent_real && stat(parent_real, &src_parent_st) == 0 &&
-        stat(home_files, &home_st) == 0 &&
-        src_parent_st.st_dev != home_st.st_dev &&
-        find_mountpoint(parent_real, mountpoint, sizeof(mountpoint)) == 0 &&
-        strcmp(mountpoint, "/") != 0) {
-
-        char *v_files = NULL, *v_info = NULL;
-        if (make_volume_trash(mountpoint, &v_files, &v_info) == 0) {
-            free(home_files);
-            free(home_info);
-            free(parent_real);
-            *files_dir = v_files;
-            *info_dir = v_info;
-            if (mount_root) *mount_root = strdup(mountpoint);
-            return 0;
-        }
-        /* Fall back to home trash if volume trash can't be created
-           (e.g. read-only mount or FAT/exFAT ownership restrictions). */
-    }
-
-    free(parent_real);
-    *files_dir = home_files;
-    *info_dir = home_info;
-    return 0;
-}
-
 static int push_location(TrashLocation **arr, size_t *count, size_t *cap, const char *mountpoint, const char *files_dir, const char *info_dir, int is_home) {
     for (size_t i = 0; i < *count; i++) {
         if (strcmp((*arr)[i].files_dir, files_dir) == 0) {
-            return 0; /* already added */
+            return 0;                                           /* already added */
         }
     }
     if (*count == *cap) {
@@ -484,7 +496,7 @@ int collect_trash_locations(TrashLocation **out, size_t *count) {
     free(home_info);
 
     FILE *mountinfo = fopen("/proc/self/mountinfo", "r");
-    if (!mountinfo) return 0; /* still have home trash */
+    if (!mountinfo) return 0;                                   /* still have home trash */
 
     char *line = NULL;
     size_t line_size = 0;
@@ -507,11 +519,24 @@ int collect_trash_locations(TrashLocation **out, size_t *count) {
         if (strcmp(mp, "/") == 0) continue;
 
         char root[PATH_MAX], files[PATH_MAX], info[PATH_MAX];
-        if (snprintf(root, sizeof(root), "%s/.Trash-%lu", mp, (unsigned long)uid) >= (int)sizeof(root)) continue;
-        if (snprintf(files, sizeof(files), "%s/files", root) >= (int)sizeof(files)) continue;
-        if (snprintf(info, sizeof(info), "%s/info", root) >= (int)sizeof(info)) continue;
+        char shared[PATH_MAX];
+        /* Shared sticky-bit trash: <mount>/.Trash/<uid> */
+        if (snprintf(shared, sizeof(shared), "%s/.Trash", mp) < (int)sizeof(shared) &&
+            is_valid_shared_trash_admin_dir(shared) &&
+            snprintf(root, sizeof(root), "%s/%lu", shared, (unsigned long)uid) < (int)sizeof(root) &&
+            snprintf(files, sizeof(files), "%s/files", root) < (int)sizeof(files) &&
+            snprintf(info, sizeof(info), "%s/info", root) < (int)sizeof(info) &&
+            is_valid_existing_dir(root) &&
+            is_valid_existing_dir(files) &&
+            is_valid_existing_dir(info)) {
+            push_location(out, count, &cap, mp, files, info, 0);
+        }
 
-        if (is_valid_existing_dir(root) &&
+        /* Per-user topdir trash: <mount>/.Trash-<uid> */
+        if (snprintf(root, sizeof(root), "%s/.Trash-%lu", mp, (unsigned long)uid) < (int)sizeof(root) &&
+            snprintf(files, sizeof(files), "%s/files", root) < (int)sizeof(files) &&
+            snprintf(info, sizeof(info), "%s/info", root) < (int)sizeof(info) &&
+            is_valid_existing_dir(root) &&
             is_valid_existing_dir(files) &&
             is_valid_existing_dir(info)) {
             push_location(out, count, &cap, mp, files, info, 0);

@@ -18,6 +18,7 @@
 #include "./headers.h"
 #include "../common/utils.h"
 
+// Fs
 static int path_exists_lstat(const char *path) {
     struct stat st;
     return lstat(path, &st) == 0;
@@ -43,7 +44,7 @@ static int move_path(const char *src, const char *dst) {
 }
 
 static int unlink_cb(const char *fpath, const struct stat *sb,
-                     int typeflag, struct FTW *ftwbuf) {
+    int typeflag, struct FTW *ftwbuf) {
     (void)sb; (void)typeflag; (void)ftwbuf;
     return remove(fpath);
 }
@@ -71,7 +72,7 @@ static int mkdir_p(const char *path) {
 
 static unsigned long long g_size_acc = 0;
 static int size_cb(const char *fpath, const struct stat *sb,
-                   int typeflag, struct FTW *ftwbuf) {
+        int typeflag, struct FTW *ftwbuf) {
     (void)fpath; (void)typeflag; (void)ftwbuf;
     g_size_acc += (unsigned long long)sb->st_blocks * 512ULL;
     return 0;
@@ -113,7 +114,16 @@ static int pick_unique_trash_name(const char *base_name, const char *files_dir, 
 
 static int write_trash_info(const char *info_dir, const char *trash_name, const char *recorded_path) {
     char ipath[PATH_MAX];
-    snprintf(ipath, sizeof(ipath), "%s/%s.trashinfo", info_dir, trash_name);
+    if (snprintf(ipath, sizeof(ipath), "%s/%s.trashinfo", info_dir, trash_name) >= (int)sizeof(ipath)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+
+    char *encoded = percent_encode_path(recorded_path);
+    if (!encoded) {
+        errno = ENOMEM;
+        return -1;
+    }
 
     time_t now = time(NULL);
     struct tm *tm_info = localtime(&now);
@@ -121,25 +131,42 @@ static int write_trash_info(const char *info_dir, const char *trash_name, const 
     strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%S", tm_info);
 
     FILE *f = fopen(ipath, "w");
-    if (!f) return -1;
-    fprintf(f, "[Trash Info]\nPath=%s\nDeletionDate=%s\n", recorded_path, ts);
-    return fclose(f) == 0 ? 0 : -1;
+    if (!f) {
+        int saved = errno;
+        free(encoded);
+        errno = saved;
+        return -1;
+    }
+
+    int err = (fprintf(f, "[Trash Info]\nPath=%s\nDeletionDate=%s\n", encoded, ts) < 0);
+    free(encoded);
+    if (fclose(f) != 0 || err) return -1;
+    return 0;
 }
 
 static int read_original_path(const char *info_path, const char *mountpoint, char *out_path, size_t out_sz) {
     FILE *f = fopen(info_path, "r");
     if (!f) return -1;
 
-    char line[PATH_MAX];
+    char line[PATH_MAX * 3];
     int found = 0;
     while (fgets(line, sizeof(line), f)) {
         if (strncmp(line, "Path=", 5) == 0) {
             char *p = line + 5;
             p[strcspn(p, "\r\n")] = '\0';
-            if (p[0] != '/' && mountpoint != NULL) {
-                snprintf(out_path, out_sz, "%s/%s", mountpoint, p);
+
+            char decoded[PATH_MAX];
+            if (percent_decode_path(p, decoded, sizeof(decoded)) != 0) {
+                break;
+            }
+            if (decoded[0] != '/' && mountpoint != NULL) {
+                if (snprintf(out_path, out_sz, "%s/%s", mountpoint, decoded) >= (int)out_sz) {
+                    break;
+                }
             } else {
-                snprintf(out_path, out_sz, "%s", p);
+                if (snprintf(out_path, out_sz, "%s", decoded) >= (int)out_sz) {
+                    break;
+                }
             }
             found = 1;
             break;
@@ -159,7 +186,6 @@ int put_file_to_trash(const char *inputPath) {
 
     char *files_dir = NULL, *info_dir = NULL, *mount_root = NULL;
     if (get_trash_dirs_for_path(abs_path, &files_dir, &info_dir, &mount_root) != 0) {
-        perror("Failed to resolve trash directory");
         free(abs_path);
         return -1;
     }
@@ -392,7 +418,7 @@ void empty_all_trash(void) {
     int all_empty = 1;
     for (size_t i = 0; i < count; i++) {
         if (!is_directory_empty(locs[i].files_dir) ||
-            !is_directory_empty(locs[i].info_dir)) {
+                !is_directory_empty(locs[i].info_dir)) {
             all_empty = 0;
             break;
         }
@@ -408,6 +434,170 @@ void empty_all_trash(void) {
     }
 
     free_trash_locations(locs, count);
+}
+
+/* Reuse an existing user-owned directory without calling mkdir()/chmod().
+   Create it with 0700 only if it does not exist yet. */
+static int ensure_user_trash_dir(const char *path) {
+    struct stat st;
+
+    if (lstat(path, &st) == 0) {
+        if (!S_ISDIR(st.st_mode)) {
+            errno = ENOTDIR;
+            return -1;
+        }
+        if (st.st_uid != getuid()) {
+            errno = EPERM;
+            return -1;
+        }
+        if (access(path, W_OK | X_OK) != 0) {
+            return -1; /* preserves EACCES / EROFS */
+        }
+        return 0;
+    }
+
+    if (errno != ENOENT) {
+        return -1;
+    }
+
+    if (mkdir(path, 0700) != 0) {
+        return -1; /* preserves EACCES / EROFS / EPERM */
+    }
+
+    if (lstat(path, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid()) {
+        errno = EPERM;
+        return -1;
+    }
+    return access(path, W_OK | X_OK);
+}
+
+/** 
+    FreeDesktop Trash Spec 1.0:
+    <mount>/.Trash must exist, be a real directory (not a symlink),
+    and have the sticky bit (S_ISVTX) set.
+*/
+int is_valid_shared_trash_admin_dir(const char *path) {
+    struct stat st;
+    if (lstat(path, &st) != 0) return 0;
+    return S_ISDIR(st.st_mode) && (st.st_mode & S_ISVTX);
+}
+
+static int init_trash_root(const char *trash_root, char **files_dir, char **info_dir) {
+    char files_path[PATH_MAX];
+    char info_path[PATH_MAX];
+
+    if (snprintf(files_path, sizeof(files_path), "%s/files", trash_root) >= (int)sizeof(files_path) ||
+        snprintf(info_path, sizeof(info_path), "%s/info", trash_root) >= (int)sizeof(info_path)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+
+    if (ensure_user_trash_dir(trash_root) != 0 ||
+        ensure_user_trash_dir(files_path) != 0 ||
+        ensure_user_trash_dir(info_path) != 0) {
+        return -1;
+    }
+
+    *files_dir = strdup(files_path);
+    *info_dir = strdup(info_path);
+    if (!*files_dir || !*info_dir) {
+        free(*files_dir);
+        free(*info_dir);
+        *files_dir = NULL;
+        *info_dir = NULL;
+        errno = ENOMEM;
+        return -1;
+    }
+    return 0;
+}
+
+static int make_volume_trash(const char *mountpoint, char **files_dir, char **info_dir) {
+    char shared_dir[PATH_MAX];
+    char candidate[PATH_MAX];
+    uid_t uid = getuid();
+    int shared_errno = 0;
+
+    /* Try shared sticky-bit directory: <mount>/.Trash/<uid> */
+    if (snprintf(shared_dir, sizeof(shared_dir), "%s/.Trash", mountpoint) < (int)sizeof(shared_dir) &&
+        is_valid_shared_trash_admin_dir(shared_dir)) {
+        if (snprintf(candidate, sizeof(candidate), "%s/%lu", shared_dir, (unsigned long)uid) < (int)sizeof(candidate)) {
+            if (init_trash_root(candidate, files_dir, info_dir) == 0) {
+                return 0;
+            }
+            shared_errno = errno;
+        }
+    }
+
+    /* Fall back to per-user topdir: <mount>/.Trash-<uid> */
+    if (snprintf(candidate, sizeof(candidate), "%s/.Trash-%lu", mountpoint, (unsigned long)uid) >= (int)sizeof(candidate)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    if (init_trash_root(candidate, files_dir, info_dir) == 0) {
+        return 0;
+    }
+
+    /* Keep the most informative permission/read-only errno */
+    if (errno == 0 && shared_errno != 0) errno = shared_errno;
+    return -1;
+}
+
+int get_trash_dirs_for_path(const char *source_path, char **files_dir, char **info_dir, char **mount_root) {
+    char *home_files = NULL, *home_info = NULL;
+    char *parent_real = NULL;
+    char mountpoint[PATH_MAX];
+    struct stat src_parent_st, home_st;
+
+    if (!source_path || !files_dir || !info_dir) {
+        errno = EINVAL;
+        return -1;
+    }
+    *files_dir = NULL;
+    *info_dir = NULL;
+    if (mount_root) *mount_root = NULL;
+
+    home_files = get_home_trash_files_dir();
+    home_info = get_home_trash_info_dir();
+    if (!home_files || !home_info) {
+        free(home_files);
+        free(home_info);
+        return -1;
+    }
+
+    parent_real = resolve_parent_dir(source_path);
+    if (parent_real &&
+        stat(parent_real, &src_parent_st) == 0 &&
+        stat(home_files, &home_st) == 0 &&
+        src_parent_st.st_dev != home_st.st_dev &&
+        find_mountpoint(parent_real, mountpoint, sizeof(mountpoint)) == 0 &&
+        strcmp(mountpoint, "/") != 0) {
+
+        /* External/separate mount: NEVER fall back to home trash on error. */
+        char *v_files = NULL, *v_info = NULL;
+        int ok = make_volume_trash(mountpoint, &v_files, &v_info);
+        int saved_errno = errno;
+
+        free(home_files);
+        free(home_info);
+        free(parent_real);
+
+        if (ok != 0) {
+            fprintf(stderr, "Can't use 'trashbhuwan' on mount '%s': %s\n",
+                    mountpoint, strerror(saved_errno));
+            errno = saved_errno;
+            return -1;
+        }
+
+        *files_dir = v_files;
+        *info_dir = v_info;
+        if (mount_root) *mount_root = strdup(mountpoint);
+        return 0;
+    }
+
+    free(parent_real);
+    *files_dir = home_files;
+    *info_dir = home_info;
+    return 0;
 }
 
 #endif
