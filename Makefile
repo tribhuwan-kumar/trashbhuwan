@@ -24,10 +24,9 @@ $(TARGET): $(OBJ)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ) $(LIBS)
 
 clean:
-ifeq ($(OS),Windows_NT)
-	del /Q $(subst /,\,$(OBJ)) $(subst /,\,$(TARGET)) trashbhuwan.exe
-else
-	rm -rf $(OBJ) $(TARGET)
-endif
-
+	ifeq ($(OS),Windows_NT)
+		cmd /C "del /Q /F $(subst /,\,$(OBJ)) $(subst /,\,$(TARGET)) trashbhuwan.exe 2>nul || exit /B 0"
+	else
+		rm -rf $(OBJ) $(TARGET)
+	endif
 
