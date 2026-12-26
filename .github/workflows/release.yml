@@ -63,6 +63,7 @@ jobs:
 
       - name: Build with Makefile
         run: |
+          shell: bash
           make clean PLATFORM=${{ matrix.platform }}
           if [ "${{ matrix.platform }}" == "linux" ]; then
             make all
