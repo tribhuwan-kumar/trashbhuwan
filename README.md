@@ -110,8 +110,8 @@ It uses the native api of windows so it'll work same as the windows file explore
 
 ##### Linux
 On linux, it manages trashcan same as the dolphin file manager. 
-It Stores trashed files at `~/.local/share/Trash` for "$HOME" and for moutned drives it creates `.Trash-<uid>` at the root of mounted location and stores
-trashed file and their informations. 
+It stores trashed files at `~/.local/share/Trash` for "$HOME" and for moutned drives it creates `.Trash-<uid>` at the root of mounted location and stores
+trashed file and their information. 
 
 If you're trashing a file by `sudo` that can be only listed and restored by `sudo`. User and root have their distinct trashcans.
 
